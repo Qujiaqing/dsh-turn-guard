@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session turn guard",
+    "description": "Counts model calls per session, warns near the provider's turn cap and compacts pre-emptively; if the cap is still hit, it compacts and rotates the conversation identity headers, then retries — the same session window and transcript are preserved.",
+    "detail": "docs/DETAIL.md"
+  }
+}

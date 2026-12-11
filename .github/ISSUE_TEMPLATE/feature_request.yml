@@ -1,0 +1,41 @@
+name: Feature request
+description: Suggest a capability or a threshold default change
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve
+      description: Describe the situation, not the solution. What breaks or annoys you today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the plugin
+      options:
+        - Prevention (counting, soft limit, pre-emptive compaction)
+        - Recovery (compaction rung, identity rotation)
+        - Configuration and defaults
+        - Detection (recognizing a turn-cap error)
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: provider
+    attributes:
+      label: Which provider prompted this
+      description: Turn-cap behavior differs per provider; the shape of your error helps.
+    validations:
+      required: false

@@ -1,0 +1,91 @@
+name: Bug report
+description: Something does not work as documented
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please remove API keys, tokens, and personal data before submitting.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: A clear description of the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: kind
+    attributes:
+      label: What kind of issue is it
+      options:
+        - label: A session still hit the provider's turn cap
+        - label: The plugin did not activate
+        - label: Warning or compaction never fired at the configured threshold
+        - label: Recovery rotated the identity but the cap persisted
+        - label: Something else
+
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH version
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node version
+      description: Output of `node --version`
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+    validations:
+      required: true
+
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model
+      description: e.g. xingchi / gpt-6.1-sol, or a custom OpenAI-compatible relay
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: The turn-guard row from your cordis.patch.yml, secrets removed.
+      render: yaml
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Lines starting with `turn-guard:`. Redact URLs, keys, and session contents.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: I removed secrets (API keys, tokens, personal information) from this report
+          required: true

@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [18, 20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Syntax check
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+  manifest:
+    name: Validate bundle manifest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate package.json against DSH bundle requirements
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const fail = (msg) => { console.error("✗ " + msg); process.exitCode = 1; };
+          const ok = (msg) => console.log("✓ " + msg);
+
+          pkg.type === "module" ? ok("type is module") : fail("package.json must set \"type\": \"module\"");
+          pkg.dsh?.bundle?.patch ? ok("dsh.bundle.patch declared") : fail("package.json must declare dsh.bundle.patch");
+
+          const patch = pkg.dsh?.bundle?.patch;
+          if (patch) {
+            fs.existsSync(patch) ? ok("patch file exists: " + patch) : fail("patch file missing: " + patch);
+          }
+
+          for (const entry of pkg.files ?? []) {
+            const bare = entry.replace(/\/\*.*$/, "").replace(/\/$/, "");
+            if (bare.includes("*")) continue;
+            fs.existsSync(bare) ? ok("files entry exists: " + bare) : fail("files entry missing: " + bare);
+          }
+
+          const locales = ["locale/en.json", "locale/zh.json"];
+          for (const loc of locales) {
+            if (!fs.existsSync(loc)) { fail("missing locale: " + loc); continue; }
+            const data = JSON.parse(fs.readFileSync(loc, "utf8"));
+            data.meta?.title && data.meta?.description
+              ? ok("locale metadata present: " + loc)
+              : fail("locale metadata incomplete: " + loc);
+          }
+
+          if (fs.existsSync("icon.svg")) {
+            const size = fs.statSync("icon.svg").size;
+            size <= 256 * 1024 ? ok("icon within 256 KiB (" + size + " bytes)") : fail("icon exceeds 256 KiB");
+          } else {
+            fail("missing icon.svg");
+          }
+          '
+
+      - name: Validate patch YAML shape
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const text = fs.readFileSync("cordis.patch.yml", "utf8");
+          const hasInsert = /^\s*-\s*insert:/m.test(text);
+          const hasId = /^\s*-\s*id:/m.test(text) || /^\s{4}-\s*id:/m.test(text);
+          const hasName = /name:\s*\S/.test(text);
+          if (!hasInsert || !hasId || !hasName) {
+            console.error("✗ cordis.patch.yml must contain an insert row with id and name");
+            process.exit(1);
+          }
+          console.log("✓ cordis.patch.yml has an insert row with id and name");
+          '

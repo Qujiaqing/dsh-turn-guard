@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- dsh-turn-guard icon: shield with a turn counter -->
+  <defs>
+    <linearGradient id="shieldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f8cff"/>
+      <stop offset="1" stop-color="#2b5fd9"/>
+    </linearGradient>
+  </defs>
+  <!-- shield body -->
+  <path d="M32 6 L54 14 V30 C54 44 44.5 54.5 32 58 C19.5 54.5 10 44 10 30 V14 Z"
+        fill="url(#shieldGrad)" stroke="#1e3f9e" stroke-width="2"/>
+  <!-- circular arrow (turn/rotation symbol) -->
+  <path d="M32 20 A11 11 0 1 1 21 31"
+        fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <polygon points="21,26 21,36 13,31" fill="#ffffff"/>
+  <!-- limit tick -->
+  <line x1="32" y1="18" x2="32" y2="23" stroke="#ffd76e" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,10 @@
+- insert:
+    - id: turn-guard
+      name: dsh-turn-guard
+      config:
+        softLimit: 60
+        hardLimit: 80
+        autoCompact: true
+        forceCompaction: true
+        rotateIdentity: true
+        maxAttempts: 3

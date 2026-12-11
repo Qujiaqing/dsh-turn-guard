@@ -1,0 +1,34 @@
+# Local profile patch example
+#
+# Copy the row below into your profile patch layer:
+#   ~/.dsh/profiles/<profile>/cordis.patch.yml
+# It overrides the defaults shipped in this bundle's own cordis.patch.yml.
+#
+# The patch layer is applied last, so these values win over the bundle default.
+
+- id: turn-guard
+  name: dsh-turn-guard
+  config:
+    # Warn once the session has made this many model calls.
+    # One prompt that runs a long tool loop can consume dozens of these.
+    softLimit: 60
+
+    # Compact pre-emptively at this many model calls.
+    # Providers count differently; if you hit the cap before this, lower it.
+    hardLimit: 80
+
+    # Set to false to keep the guard observational: it will warn but never
+    # compact on your behalf.
+    autoCompact: true
+
+    # Recovery rung 1: compact the replayed region before trying anything else.
+    forceCompaction: true
+
+    # Recovery rung 2: rotate the conversation identity headers so the provider
+    # sees a fresh conversation. This is the only rung that actually clears a
+    # hard cap, so keep it on unless you are debugging.
+    rotateIdentity: true
+
+    # Recovery attempts allowed inside a single turn. The budget refills when the
+    # turn stops or the agent goes idle, so a perma-capped provider cannot spin.
+    maxAttempts: 3

@@ -1,0 +1,57 @@
+{
+  "name": "dsh-turn-guard",
+  "version": "1.1.0",
+  "description": "Keep a DeepSeek Harness session alive across a provider's per-conversation model-turn cap: count model calls, compact pre-emptively, and recover a hit cap inside the same session window.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "plugin",
+    "context-compaction",
+    "turn-limit",
+    "session"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./lib/*": "./src/lib/*.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.20.8"
+  },
+  "scripts": {
+    "check": "node --check src/index.js && node --check src/lib/counter.js && node --check src/lib/identity.js && node --check src/lib/prevention.js && node --check src/lib/recovery.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Qujiaqing/dsh-turn-guard.git"
+  },
+  "homepage": "https://github.com/Qujiaqing/dsh-turn-guard#readme",
+  "bugs": {
+    "url": "https://github.com/Qujiaqing/dsh-turn-guard/issues"
+  },
+  "author": "Qujiaqing",
+  "private": false
+}

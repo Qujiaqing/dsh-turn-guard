@@ -1,0 +1,12 @@
+# Keep the published package minimal; npm honours "files" in package.json,
+# this file only excludes things that would otherwise leak in.
+test/
+examples/
+.github/
+.gitignore
+.npmignore
+CONTRIBUTING.md
+SECURITY.md
+*.bak
+.DS_Store
+Thumbs.db
