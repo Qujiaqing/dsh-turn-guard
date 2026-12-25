@@ -1,6 +1,6 @@
 {
   "name": "dsh-turn-guard",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Keep a DeepSeek Harness session alive across a provider's per-conversation model-turn cap: count model calls, compact pre-emptively, and recover a hit cap inside the same session window.",
   "keywords": [
     "deepseek-harness",
@@ -26,6 +26,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
+    "market",
     "icon.svg",
     "README.md",
     "README.zh-CN.md",
@@ -33,11 +34,14 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18.20.8"
+    "node": ">=18.20.8",
+    "dsh": "^0.2.2-rc.5 || ^0.3.0-rc.4"
   },
   "scripts": {
     "check": "node --check src/index.js && node --check src/lib/counter.js && node --check src/lib/identity.js && node --check src/lib/prevention.js && node --check src/lib/recovery.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "pack:tgz": "npm pack",
+    "market:verify": "node scripts/verify-market.mjs"
   },
   "dsh": {
     "bundle": {

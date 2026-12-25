@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "Turn Guard 插件索引",
+    "en": "Turn Guard Plugin Index"
+  },
+  "description": {
+    "zh": "由 Qujiaqing 维护，收录 dsh-turn-guard 在 npm 发布的正式版。",
+    "en": "Stable npm releases of dsh-turn-guard, maintained by Qujiaqing."
+  },
+  "metadata": {
+    "categories": {
+      "session": {
+        "title": {
+          "zh": "会话管理",
+          "en": "Session management"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-turn-guard",
+      "title": {
+        "zh": "会话轮次护栏",
+        "en": "Session turn guard"
+      },
+      "description": {
+        "zh": "按会话统计模型调用轮数，接近上游上限时预警并提前压缩；万一仍撞上轮数上限，自动压缩并轮换会话身份标头后重试，不新建会话、保留原有对话窗口与记录。",
+        "en": "Count model calls per session, warn near the provider's turn cap and compact pre-emptively; if the cap is still hit, it compacts and rotates the conversation identity headers, then retries — the same session window and transcript are preserved."
+      },
+      "author": "Qujiaqing",
+      "metadata": {
+        "category": "session",
+        "keywords": [
+          "turn-guard",
+          "会话轮次",
+          "压缩",
+          "dsh",
+          "dsh-plugin",
+          "context-compaction",
+          "turn-limit"
+        ]
+      },
+      "dist-tags": {
+        "latest": "1.2.0"
+      },
+      "versions": [
+        {
+          "version": "1.2.0",
+          "publishTimestamp": 1798189760,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.2.2-rc.5 || ^0.3.0-rc.4"
+          }
+        }
+      ],
+      "repository": {
+        "url": "https://github.com/Qujiaqing/dsh-turn-guard"
+      },
+      "homepage": "https://github.com/Qujiaqing/dsh-turn-guard"
+    }
+  ]
+}

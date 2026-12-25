@@ -8,10 +8,10 @@
 
 Count model calls · compact pre-emptively · recover a hit cap in the same session
 
-[![npm](https://img.shields.io/badge/npm-not%20published-lightgrey)](https://www.npmjs.com/)
+[![npm](https://img.shields.io/npm/v/dsh-turn-guard?color=cb3837&label=npm)](https://www.npmjs.com/package/dsh-turn-guard)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.20.8-brightgreen)](package.json)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%E2%89%A50.2-6f42c1)](https://github.com/)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%5E0.2.2--rc.5%20%7C%7C%20%5E0.3.0--rc.4-6f42c1)](package.json)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -118,19 +118,80 @@ early means most sessions never see that banner at all.
 
 ## Install
 
-### From a local checkout
+Three supported routes. Pick one; they all end in the same bundle row
+`include:turn-guard`.
+
+### 1 · From npm (recommended)
+
+```bash
+dsh plugin --profile web add dsh-turn-guard
+```
+
+Replace `web` with the profile you actually run (`desktop`, or the name shown in
+**Plugins**). Restart DSH afterwards so the fresh module generation loads.
+
+> **Install the bare name `dsh-turn-guard`, not a fork.** A republished or
+> modified copy cannot receive this repository's package integrity check or
+> in-app upgrades.
+
+<details>
+<summary>Which profile name do I pass?</summary>
+
+`dsh --profile <name> --dump-config` prints the composed profile. When in doubt,
+open **Plugins** and read the profile label above the plugin list. Desktop users
+usually run `desktop`; browser-only installs use `web`.
+</details>
+
+### 2 · From the DSH plugin market
+
+The plugin index ships in this repository at `market/index.json`. Add it once in
+**Discover → 设置 → 插件索引** (Discover → Settings → Plugin index), using either
+address:
+
+- **Git source**
+  `git+https://github.com/Qujiaqing/dsh-turn-guard.git?path=market%2Findex.json`
+- **JSON source**
+  `https://cdn.jsdelivr.net/gh/Qujiaqing/dsh-turn-guard@main/market/index.json`
+
+Save, refresh **Discover**, search **Session turn guard**, confirm the package
+name reads `dsh-turn-guard`, then install. The market picks the highest release
+compatible with your host version.
+
+### 3 · Manual install (offline / audited)
+
+Use this when the machine has no registry access and you want to review the
+bytes you install.
+
+1. Download the latest `dsh-turn-guard-<version>.tgz` — either from the
+   [npm package page](https://www.npmjs.com/package/dsh-turn-guard) or from a
+   GitHub **Release**. `npm pack` in a checkout produces the same file.
+2. Place it under the profile's vendor directory:
+
+   ```text
+   <DSH_HOME>/profiles/<profile>/vendor/dsh-turn-guard-1.2.0.tgz
+   ```
+
+3. Add the dependency to that profile's `package.json`:
+
+   ```json
+   "dependencies": {
+     "dsh-turn-guard": "file:./vendor/dsh-turn-guard-1.2.0.tgz"
+   }
+   ```
+
+4. Append `dsh-turn-guard` to `dsh.profile.bundles` in the same file, install
+   dependencies, and restart DSH.
+
+   The archive filename must match the version inside it.
+
+### From a local checkout (development)
 
 ```bash
 git clone https://github.com/Qujiaqing/dsh-turn-guard.git
 ```
 
-Then in DSH:
-
-1. Open **Plugins** → **Add plugin**
-2. Choose the cloned directory
-3. Enable **Session turn guard**
-
-Or from an agent session with the `plugin_manager` tool:
+Then either **Plugins** → **Add plugin** and pick the cloned directory, or from an
+agent session:
 
 ```text
 plugin_manager { action: "install_bundle",
@@ -150,6 +211,17 @@ Look for `include:turn-guard` with `"enabled": true` and
 > through HMR. **Replacing** an already-installed package requires a DSH restart
 > to load a fresh JavaScript module generation — the files change on disk and the
 > registry updates, but the running process keeps the old code until it restarts.
+
+### Compatibility
+
+`engines.dsh` declares the host versions this release accepts:
+
+```json
+"dsh": "^0.2.2-rc.5 || ^0.3.0-rc.4"
+```
+
+A host outside that range is refused at install time with `incompatible-version`.
+Do not request a version exemption; wait for a release that widens the range.
 
 ## Configuration
 
@@ -178,10 +250,13 @@ profile patch layer (`~/.dsh/profiles/<profile>/cordis.patch.yml`):
 
 ## Requirements
 
-- **DeepSeek Harness** ≥ 0.2 (uses `agent/request-error`, `llm/stream`, and
-  `llm-pi-ai/request-headers`)
+- **DeepSeek Harness** `^0.2.2-rc.5 || ^0.3.0-rc.4` — uses `agent/request-error`,
+  `llm/stream`, and `llm-pi-ai/request-headers`. Declared in `engines.dsh`, so an
+  incompatible host refuses the install instead of loading a plugin that cannot work.
 - **`compaction-basic` enabled** — the plugin needs a `compaction` service.
   Without it, compaction rungs are skipped and only identity rotation remains.
+  Check with `plugin_manager { action: "list_plugins" }`: the row must read
+  `include:compaction-basic` / `"enabled": true`.
 - **Node** ≥ 18.20.8
 
 ## Design notes

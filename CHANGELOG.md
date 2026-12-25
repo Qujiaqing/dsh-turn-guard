@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-25
+
+Distribution release: the plugin can now be installed three ways instead of one.
+
+### Added
+
+- **npm packaging.** `files` narrowed to the runtime surface, `exports` maps the
+  library modules, and the tarball ships 17 files with no tests or CI config.
+  Install with `dsh plugin --profile <profile> add dsh-turn-guard`.
+- **Plugin market index.** `market/index.json` follows the DSH plugin-index
+  format (`format: 1`, localized title/description, per-version `source: npm`
+  and `engines.dsh`), so the repository can be added as a Discover index via
+  either a Git source or the jsDelivr JSON source.
+- **Manual install path documented** for offline or audited machines: vendor
+  directory, `dependencies` entry, `dsh.profile.bundles` entry.
+- **`engines.dsh`** declaring `^0.2.2-rc.5 || ^0.3.0-rc.4`, so an incompatible
+  host refuses the install with `incompatible-version` instead of loading a
+  plugin whose events it does not dispatch.
+- **`scripts/verify-market.mjs`** (`npm run market:verify`): validates the index
+  against the package manifest — format version, localized fields, dist-tags
+  versus `versions`, source type, engine ranges, and name/version agreement.
+- `npm run pack:tgz` for producing the manual-install archive.
+
+### Changed
+
+- Both READMEs restructured around the three install routes, with the
+  compatibility range stated explicitly and the profile-name question answered
+  inline.
+- npm and DSH badge URLs now point at the real package and the declared range.
+
 ## [1.1.0] — 2026-12-07
 
 First public release.
@@ -43,5 +73,6 @@ First public release.
 - A `compaction` service that returns without compacting no longer resets the
   local counter; success is verified through `replaceGeneration`.
 
-[Unreleased]: https://github.com/Qujiaqing/dsh-turn-guard/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Qujiaqing/dsh-turn-guard/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Qujiaqing/dsh-turn-guard/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Qujiaqing/dsh-turn-guard/releases/tag/v1.1.0

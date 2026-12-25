@@ -103,3 +103,26 @@ jobs:
           }
           console.log("✓ cordis.patch.yml has an insert row with id and name");
           '
+
+      - name: Validate market index
+        run: npm run market:verify
+
+      - name: Verify package tarball surface
+        run: |
+          node -e '
+          const { execSync } = require("node:child_process");
+          const out = execSync("npm pack --dry-run --json", { encoding: "utf8" });
+          const info = JSON.parse(out)[0];
+          const names = info.files.map((f) => f.path);
+          const fail = (m) => { console.error("✗ " + m); process.exitCode = 1; };
+          const ok = (m) => console.log("✓ " + m);
+
+          for (const required of ["src/index.js", "cordis.patch.yml", "market/index.json", "icon.svg", "locale/en.json", "locale/zh.json"]) {
+            names.includes(required) ? ok("packed: " + required) : fail("missing from tarball: " + required);
+          }
+          for (const banned of names.filter((n) => n.startsWith("test/") || n.startsWith(".github/"))) {
+            fail("must not be packed: " + banned);
+          }
+          if (!names.some((n) => n.startsWith("test/"))) ok("tests excluded from tarball");
+          if (!names.some((n) => n.startsWith(".github/"))) ok("CI config excluded from tarball");
+          '

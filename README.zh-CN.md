@@ -8,9 +8,10 @@
 
 统计模型调用 · 提前压缩 · 撞墙后同一会话内恢复
 
+[![npm](https://img.shields.io/npm/v/dsh-turn-guard?color=cb3837&label=npm)](https://www.npmjs.com/package/dsh-turn-guard)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.20.8-brightgreen)](package.json)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%E2%89%A50.2-6f42c1)](https://github.com/)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%5E0.2.2--rc.5%20%7C%7C%20%5E0.3.0--rc.4-6f42c1)](package.json)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -95,19 +96,67 @@ x-client-request-id: tlr3f2a9c81r1
 
 ## 安装
 
-### 从本地目录
+三种方式任选其一，最终都落到同一个 bundle 行 `include:turn-guard`。
+
+### 1 · 从 npm 安装（推荐）
+
+```bash
+dsh plugin --profile web add dsh-turn-guard
+```
+
+把 `web` 换成你实际使用的 profile（`desktop`，或 **Plugins** 页面显示的名字）。装完重启 DSH，让新的模块世代加载。
+
+> **认准裸包名 `dsh-turn-guard`，不要装同名改版。** 第三方改过源码的重发包拿不到本仓库的包完整性校验，也收不到应用内升级。
+
+<details>
+<summary>profile 名字该填什么？</summary>
+
+`dsh --profile <名字> --dump-config` 会打印合成后的 profile。拿不准就看 **Plugins** 页面上插件列表上方的 profile 标签。桌面端一般是 `desktop`；只跑浏览器端的用 `web`。
+</details>
+
+### 2 · 通过 DSH 插件市场安装
+
+插件索引就在本仓库的 `market/index.json`。在 **Discover → 设置 → 插件索引** 里添加一次，两个地址任选：
+
+- **Git 源**
+  `git+https://github.com/Qujiaqing/dsh-turn-guard.git?path=market%2Findex.json`
+- **JSON 源**
+  `https://cdn.jsdelivr.net/gh/Qujiaqing/dsh-turn-guard@main/market/index.json`
+
+保存并刷新 **Discover**，搜索 **会话轮次护栏**，核对包名是 `dsh-turn-guard` 后再安装。市场会选择兼容当前宿主的最高正式版。
+
+### 3 · 手工安装（离线 / 需审计）
+
+适合机器不能访问 registry、或你想先看清要装的字节的场合。
+
+1. 下载最新 `dsh-turn-guard-<版本>.tgz`——从
+   [npm 包页面](https://www.npmjs.com/package/dsh-turn-guard) 或 GitHub **Release** 取。
+   在 checkout 里跑 `npm pack` 产出的是同一个文件。
+2. 放进该 profile 的 vendor 目录：
+
+   ```text
+   <DSH_HOME>/profiles/<profile>/vendor/dsh-turn-guard-1.2.0.tgz
+   ```
+
+3. 在同目录的 `package.json` 里加依赖：
+
+   ```json
+   "dependencies": {
+     "dsh-turn-guard": "file:./vendor/dsh-turn-guard-1.2.0.tgz"
+   }
+   ```
+
+4. 把 `dsh-turn-guard` 追加到同一文件的 `dsh.profile.bundles`，安装依赖，重启 DSH。
+
+   压缩包文件名必须与包内版本号一致。
+
+### 从本地目录（开发用）
 
 ```bash
 git clone https://github.com/Qujiaqing/dsh-turn-guard.git
 ```
 
-然后在 DSH 里：
-
-1. 打开 **Plugins** → **Add plugin**
-2. 选择克隆下来的目录
-3. 启用 **会话轮次护栏**
-
-或者在 agent 会话里用 `plugin_manager` 工具：
+然后用 **Plugins** → **Add plugin** 选中克隆下来的目录，或者在 agent 会话里：
 
 ```text
 plugin_manager { action: "install_bundle",
@@ -123,6 +172,16 @@ plugin_manager { action: "list_plugins" }
 找到 `include:turn-guard`，确认 `"enabled": true` 且 `"fiberPhase": "active"`。
 
 > **替换后必须重启。** 首次安装 bundle 会通过 HMR 激活。但**替换**一个已安装的包需要重启 DSH 才能加载新的 JavaScript 模块世代——磁盘文件换了、注册表也更新了，但运行中的进程会一直用旧代码，直到它重启。
+
+### 兼容性
+
+`engines.dsh` 声明本版本接受的宿主范围：
+
+```json
+"dsh": "^0.2.2-rc.5 || ^0.3.0-rc.4"
+```
+
+超出范围的宿主会在安装时以 `incompatible-version` 被拒。不要去申请版本豁免，等一个放宽范围的版本。
 
 ## 配置
 
@@ -149,10 +208,13 @@ plugin_manager { action: "list_plugins" }
 
 ## 环境要求
 
-- **DeepSeek Harness** ≥ 0.2（用到 `agent/request-error`、`llm/stream`、
-  `llm-pi-ai/request-headers`）
+- **DeepSeek Harness** `^0.2.2-rc.5 || ^0.3.0-rc.4` —— 用到 `agent/request-error`、
+  `llm/stream`、`llm-pi-ai/request-headers`。该范围写在 `engines.dsh` 里，宿主不匹配时会在
+  安装阶段就被拒绝，而不是装上一个根本跑不动的插件。
 - **`compaction-basic` 已启用** —— 插件需要一个 `compaction` 服务。没有它，
-  压缩相关的阶梯会被跳过，只剩下身份轮换。
+  压缩相关的阶梯会被跳过，只剩下身份轮换。用
+  `plugin_manager { action: "list_plugins" }` 检查：该行应为
+  `include:compaction-basic` / `"enabled": true`。
 - **Node** ≥ 18.20.8
 
 ## 设计说明
