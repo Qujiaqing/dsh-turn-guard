@@ -1,5 +1,11 @@
 /**
- * Recovery: turn a hit cap into a same-session retry.
+ * Recovery: turn a hit model-turn cap into a same-step retry.
+ *
+ * DSH 0.4 renamed the per-attempt recovery surface from `agent/request-error`
+ * to `agent/request-finish`, and the finished attempt now reports a
+ * `FinishReason` instead of a bare failure. Both shapes are handled here so one
+ * build serves 0.2 / 0.3 (legacy event) and 0.4+ (current event).
+ *
  * @module lib/recovery
  */
 
@@ -14,8 +20,63 @@ import {
 /**
  * A recovery decision the agent loop understands.
  * `retry` re-runs the same step of the same turn; it does not end the turn.
- * @typedef {{ kind: 'retry' } | undefined} RequestErrorAction
+ * @typedef {{ kind: 'retry', beforeResend?: () => Promise<void> } | undefined} RequestAction
  */
+
+/**
+ * Extract the failure from a finish reason, or `undefined` when the attempt did
+ * not fail.
+ *
+ * @param {{ kind?: string, failure?: unknown } | undefined} reason
+ * @returns {{ message?: string, code?: string } | undefined}
+ */
+function failureOf(reason) {
+  if (!reason || typeof reason !== 'object') return undefined;
+  return reason.kind === 'error' || reason.kind === 'aborted'
+    ? /** @type {any} */ (reason.failure)
+    : undefined;
+}
+
+/**
+ * Read a session id off an agent, tolerating both the minimal declaration and
+ * the live object which carries `session`.
+ *
+ * @param {any} agent
+ * @returns {string}
+ */
+function sessionIdOf(agent) {
+  const id = agent?.session?.id ?? agent?.id;
+  return typeof id === 'string' ? id : '';
+}
+
+/**
+ * Normalize either event shape into the fields the ladder needs.
+ *
+ * @param {any} payload
+ * @param {'finish' | 'error'} shape
+ * @returns {{ agent: any, failure: any, provider: string, model: string, step: number | undefined, signal: AbortSignal | undefined } | undefined}
+ */
+function normalize(payload, shape) {
+  if (!payload || typeof payload !== 'object') return undefined;
+  if (shape === 'finish') {
+    return {
+      agent: payload.agent,
+      failure: failureOf(payload.reason),
+      provider: payload.config?.provider ?? '',
+      model: payload.config?.model ?? '',
+      step: payload.step,
+      signal: payload.signal,
+    };
+  }
+  return {
+    agent: payload.agent,
+    failure: payload.failure,
+    provider: payload.provider ?? '',
+    model: payload.config?.model ?? '',
+    step: payload.step,
+    signal: payload.signal,
+  };
+}
 
 /**
  * Owns the recovery ladder state for one plugin instance.
@@ -29,7 +90,7 @@ export class Recovery {
    * @param {number} options.maxAttempts - Recovery attempts allowed per turn.
    * @param {(sessionId: string, signal?: AbortSignal) => Promise<boolean>} options.compact
    *   Compaction primitive; resolves `true` only when a compaction landed.
-   * @param {(sessionId: string, count?: number) => void} options.resetCount
+   * @param {(sessionId: string) => void} options.resetCount
    *   Resets the guard's own counter for a session.
    */
   constructor({ ctx, forceCompaction, rotateIdentity, maxAttempts, compact, resetCount }) {
@@ -46,27 +107,50 @@ export class Recovery {
   }
 
   /**
-   * Handle one failed model request.
+   * Handle one finished request attempt (`agent/request-finish`, DSH 0.4+).
    *
-   * @param {{ agent: any, provider?: string, failure: any, step?: number, signal?: AbortSignal }} payload
-   * @param {() => Promise<RequestErrorAction>} next - Delegate to the remaining listeners.
-   * @returns {Promise<RequestErrorAction>}
+   * @param {any} payload
+   * @param {() => Promise<RequestAction>} next
+   * @returns {Promise<RequestAction>}
    */
-  async handle(payload, next) {
-    const { agent, provider, failure, step, signal } = payload;
+  async handleFinish(payload, next) {
+    return this.recover(normalize(payload, 'finish'), next);
+  }
+
+  /**
+   * Handle one failed request attempt (`agent/request-error`, DSH <= 0.3).
+   *
+   * @param {any} payload
+   * @param {() => Promise<RequestAction>} next
+   * @returns {Promise<RequestAction>}
+   */
+  async handleError(payload, next) {
+    return this.recover(normalize(payload, 'error'), next);
+  }
+
+  /**
+   * The shared ladder. Never throws: any internal failure delegates to `next()`.
+   *
+   * @param {{ agent: any, failure: any, provider: string, model: string, step?: number, signal?: AbortSignal } | undefined} input
+   * @param {() => Promise<RequestAction>} next
+   * @returns {Promise<RequestAction>}
+   */
+  async recover(input, next) {
+    if (input === undefined) return next();
+    const { agent, failure, provider, model, step, signal } = input;
+
     try {
       if (!isTurnLimitFailure(failure)) return next();
       if (signal?.aborted) return next();
 
-      const sessionId = agent?.session?.id;
-      if (typeof sessionId !== 'string' || sessionId.length === 0) return next();
-      const model = agent.session?.requestContext?.()?.model ?? '';
+      const sessionId = sessionIdOf(agent);
+      if (sessionId.length === 0) return next();
 
       const used = this.attempts.get(agent) ?? 0;
       if (used >= this.maxAttempts) {
         this.log(
           `turn-guard: ${this.maxAttempts} recovery attempt(s) did not clear the cap for `
-            + `"${provider ?? '?'}"; leaving the original failure to the caller`,
+            + `"${provider || '?'}"; leaving the original failure to the caller`,
         );
         return next();
       }
@@ -77,11 +161,18 @@ export class Recovery {
       this.resetCount(sessionId);
 
       // Rung 1: do what the provider's own message recommends — compact.
+      // A throwing compaction must not abort the ladder: it counts as
+      // "nothing compacted" and falls through to identity rotation.
       if (this.forceCompaction && used === 0) {
-        const compacted = await this.compact(sessionId, signal);
+        let compacted = false;
+        try {
+          compacted = await this.compact(sessionId, signal);
+        } catch (error) {
+          this.log(`turn-guard: forced compaction failed (fail-open): ${describe(error)}`);
+        }
         if (compacted && !signal?.aborted) {
           this.log(
-            `turn-guard: compacted the replayed region ("${provider ?? '?'}" hit its `
+            `turn-guard: compacted the replayed region ("${provider || '?'}" hit its `
               + `per-conversation turn cap); retrying step ${step} in the same session`,
           );
           return { kind: 'retry' };
@@ -91,13 +182,13 @@ export class Recovery {
       // Rung 2: nothing left to compact — present a fresh conversation identity
       // while keeping this DSH session, its transcript, and its window intact.
       if (this.rotateIdentity) {
-        const key = rotationKey(sessionId, provider ?? '', model);
+        const key = rotationKey(sessionId, provider, model);
         const previous = this.rotations.get(key);
         const count = (previous?.count ?? 0) + 1;
         const identity = `${identityBase(sessionId)}r${count}`;
         this.rotations.set(key, { identity, count });
         this.log(
-          `turn-guard: rotating the conversation identity sent to "${provider ?? '?'}" `
+          `turn-guard: rotating the conversation identity sent to "${provider || '?'}" `
             + `to "${identity}" for step ${step}; the DSH session and transcript are unchanged`,
         );
         return { kind: 'retry' };

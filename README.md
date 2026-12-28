@@ -11,7 +11,7 @@ Count model calls · compact pre-emptively · recover a hit cap in the same sess
 [![npm](https://img.shields.io/npm/v/dsh-turn-guard?color=cb3837&label=npm)](https://www.npmjs.com/package/dsh-turn-guard)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.20.8-brightgreen)](package.json)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%5E0.2.2--rc.5%20%7C%7C%20%5E0.3.0--rc.4-6f42c1)](package.json)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%5E0.2.2--rc.5%20%7C%7C%20%5E0.3.0--rc.1%20%7C%7C%20%5E0.4.0--rc.1-6f42c1)](package.json)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -51,14 +51,25 @@ Two details make this worse than it looks:
 ### Stage 1 — Prevention
 
 Every real model call is counted per session through the `llm/stream` waterfall.
+A request that declares a `purpose` — the compaction summarizer, a session
+title, a timeline report — is not part of the conversation's turn sequence and
+is not counted.
 
 | Turn count | Action |
 | --- | --- |
 | ≥ `softLimit` (default **60**) | Warn in the log: wrap up or `/compact` |
 | ≥ `hardLimit` (default **80**) | Compact pre-emptively through `compaction.compactIfNeeded` |
 
-Compaction is fire-and-forget: the model call in flight never waits on it. The
-local counter resets **only** when the compaction actually landed, verified by
+The model call in flight never waits on the compaction. The decision is taken
+at the `llm/stream` waterfall, and the compaction itself runs at the next
+`agent/pre-step` boundary, where the agent loop awaits it. That boundary
+matters: a compaction is a transaction on the session log
+(`compaction/start` … `compaction/end`), and the log only stays readable
+while that bracket closes inside the turn. A compaction that runs detached
+from the turn can outlive it, and the session then fails to load with
+`turn/end crosses an open compaction`.
+
+The local counter resets **only** when the compaction actually landed, verified by
 the session surface's `replaceGeneration` advancing — a compaction that found
 nothing safe to compact does not clear the counter.
 
@@ -217,7 +228,7 @@ Look for `include:turn-guard` with `"enabled": true` and
 `engines.dsh` declares the host versions this release accepts:
 
 ```json
-"dsh": "^0.2.2-rc.5 || ^0.3.0-rc.4"
+"dsh": "^0.2.2-rc.5 || ^0.3.0-rc.1 || ^0.4.0-rc.1"
 ```
 
 A host outside that range is refused at install time with `incompatible-version`.
@@ -250,7 +261,7 @@ profile patch layer (`~/.dsh/profiles/<profile>/cordis.patch.yml`):
 
 ## Requirements
 
-- **DeepSeek Harness** `^0.2.2-rc.5 || ^0.3.0-rc.4` — uses `agent/request-error`,
+- **DeepSeek Harness** `^0.2.2-rc.5 || ^0.3.0-rc.1 || ^0.4.0-rc.1` — uses `agent/request-error`,
   `llm/stream`, and `llm-pi-ai/request-headers`. Declared in `engines.dsh`, so an
   incompatible host refuses the install instead of loading a plugin that cannot work.
 - **`compaction-basic` enabled** — the plugin needs a `compaction` service.

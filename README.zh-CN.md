@@ -11,7 +11,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-turn-guard?color=cb3837&label=npm)](https://www.npmjs.com/package/dsh-turn-guard)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.20.8-brightgreen)](package.json)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%5E0.2.2--rc.5%20%7C%7C%20%5E0.3.0--rc.4-6f42c1)](package.json)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%5E0.2.2--rc.5%20%7C%7C%20%5E0.3.0--rc.1%20%7C%7C%20%5E0.4.0--rc.1-6f42c1)](package.json)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -42,14 +42,16 @@
 
 ### 第一关 · 预防
 
-通过 `llm/stream` waterfall 统计每个会话的真实模型调用次数。
+通过 `llm/stream` waterfall 统计每个会话的真实模型调用次数。带 `purpose` 的请求（压缩摘要、会话标题、时间线报告等）不属于本对话的轮次序列，不计入统计。
 
 | 轮数 | 动作 |
 | --- | --- |
 | ≥ `softLimit`（默认 **60**） | 日志提醒：该收尾了，或执行 `/compact` |
 | ≥ `hardLimit`（默认 **80**） | 通过 `compaction.compactIfNeeded` 提前压缩 |
 
-压缩是 fire-and-forget 的：正在跑的模型调用不会等它。本地计数**只在压缩真正落地时**才清零——以会话表面的 `replaceGeneration` 推进为证。一次找不到可压缩区间的 `compactIfNeeded` 不会骗过护栏。
+正在跑的模型调用不会等压缩。压缩的**决定**在 `llm/stream` waterfall 做出，压缩**本身**在下一个 `agent/pre-step` 边界执行——agent loop 会等待它。这个边界很关键：压缩是会话日志上的一笔事务（`compaction/start` … `compaction/end`），只有这对括号在轮次内部闭合，日志才读得出来。脱离轮次运行的压缩可能比轮次活得更久，届时会话会因 `turn/end crosses an open compaction` 而无法加载。
+
+本地计数**只在压缩真正落地时**才清零——以会话表面的 `replaceGeneration` 推进为证。一次找不到可压缩区间的 `compactIfNeeded` 不会骗过护栏。
 
 ### 第二关 · 恢复
 
@@ -178,7 +180,7 @@ plugin_manager { action: "list_plugins" }
 `engines.dsh` 声明本版本接受的宿主范围：
 
 ```json
-"dsh": "^0.2.2-rc.5 || ^0.3.0-rc.4"
+"dsh": "^0.2.2-rc.5 || ^0.3.0-rc.1 || ^0.4.0-rc.1"
 ```
 
 超出范围的宿主会在安装时以 `incompatible-version` 被拒。不要去申请版本豁免，等一个放宽范围的版本。
@@ -208,7 +210,7 @@ plugin_manager { action: "list_plugins" }
 
 ## 环境要求
 
-- **DeepSeek Harness** `^0.2.2-rc.5 || ^0.3.0-rc.4` —— 用到 `agent/request-error`、
+- **DeepSeek Harness** `^0.2.2-rc.5 || ^0.3.0-rc.1 || ^0.4.0-rc.1` —— 用到 `agent/request-error`、
   `llm/stream`、`llm-pi-ai/request-headers`。该范围写在 `engines.dsh` 里，宿主不匹配时会在
   安装阶段就被拒绝，而不是装上一个根本跑不动的插件。
 - **`compaction-basic` 已启用** —— 插件需要一个 `compaction` 服务。没有它，

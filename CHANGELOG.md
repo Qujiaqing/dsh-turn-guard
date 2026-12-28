@@ -5,7 +5,45 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] — 2026-12-28
+
+DSH 0.4 compatibility, plus two correctness fixes found while porting.
+
+### Added
+
+- **`agent/request-finish` support.** DSH 0.4 removed `agent/request-error` and
+  reports a finished attempt as a `FinishReason`. The recovery ladder now
+  normalizes both event shapes, so one build serves 0.2 / 0.3 and 0.4+. The
+  event the host does not dispatch is simply inert.
+- **Exported `countsTowardTurnCap`** so the auxiliary-request rule is testable.
+
+### Changed
+
+- `engines.dsh` widened to `^0.2.2-rc.5 || ^0.3.0-rc.1 || ^0.4.0-rc.1`.
+- `session/disposed` accepts both the 0.4 `Session` argument and the older
+  `{ id }` shape.
+
+### Fixed
+
+- **Pre-emptive compaction no longer corrupts the session log.** The prevention
+  compaction used to be fired from the `llm/stream` waterfall and *not* awaited
+  (`void compact(sessionId)`). It therefore ran in the middle of a step: the
+  compaction transaction appends `compaction/start`, awaits the summarization
+  model call, and only then appends `compaction/end`. A turn that ended during
+  that window produced a session log the reader rejects with
+  `turn/end crosses an open compaction`, and the session could no longer be
+  opened. The compaction is now scheduled at the model-call waterfall but
+  *performed* at the `agent/pre-step` boundary, where the agent loop awaits it
+  before the turn can end — the same place the host's own compaction service
+  compacts.
+- **Auxiliary model calls no longer count toward the turn cap.** A request that
+  declares a `purpose` (the compaction summarizer, a session title, a timeline
+  report, a CoT translation) is not part of the conversation's turn sequence.
+  Counting it made the guard compact early, and made the compaction's own
+  summarization call count against the limit that triggered it.
+- **A throwing compaction no longer silently ends the recovery ladder.** It is
+  caught, logged, and treated as "nothing compacted" so recovery still falls
+  through to identity rotation.
 
 ## [1.2.0] — 2026-12-25
 
@@ -73,6 +111,7 @@ First public release.
 - A `compaction` service that returns without compacting no longer resets the
   local counter; success is verified through `replaceGeneration`.
 
-[Unreleased]: https://github.com/Qujiaqing/dsh-turn-guard/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Qujiaqing/dsh-turn-guard/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Qujiaqing/dsh-turn-guard/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Qujiaqing/dsh-turn-guard/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Qujiaqing/dsh-turn-guard/releases/tag/v1.1.0

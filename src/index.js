@@ -14,8 +14,8 @@
  * That failure kills the running task. This plugin removes it in two stages:
  *
  * - **Prevention** — every real model call is counted per session. At the soft
- *   limit the plugin warns; at the hard limit it compacts pre-emptively, before
- *   the provider can refuse.
+ *   limit the plugin warns; at the hard limit it schedules a pre-emptive
+ *   compaction for the next step boundary, before the provider can refuse.
  * - **Recovery** — if a cap is still hit, the plugin compacts the replayed
  *   region and, when nothing is left to compact, rotates the conversation
  *   identity headers so the provider sees a fresh conversation. Either way the
@@ -25,13 +25,31 @@
  * Every path is fail-open. A broken plugin must never break a conversation, so
  * all advice is wrapped in `try`/`catch` and every hook delegates with `next()`.
  *
+ * ## Where the pre-emptive compaction runs
+ *
+ * A compaction opens a `compaction/start` … `compaction/end` bracket in the
+ * session log. Starting one inside a step and letting `turn/end` arrive before
+ * the bracket closes leaves the log unreadable. The model-call waterfall
+ * therefore only *decides* to compact; the work happens in the next
+ * `agent/pre-step` waterfall, awaited, so the bracket is always closed before the
+ * step proceeds.
+ *
+ * ## Host compatibility
+ *
+ * DSH 0.4 replaced `agent/request-error` with `agent/request-finish`, which
+ * reports a `FinishReason` rather than a bare failure. Both names are
+ * registered; a host dispatches only the one it has, so one build serves
+ * 0.2 / 0.3 and 0.4+ without a separate branch.
+ *
  * @module dsh-turn-guard
  */
 
-import { TurnCounter } from './lib/counter.js';
+import { TurnCounter, countsTowardTurnCap } from './lib/counter.js';
 import { compactSession } from './lib/prevention.js';
 import { Recovery } from './lib/recovery.js';
 import { describe } from './lib/identity.js';
+
+export { countsTowardTurnCap };
 
 /**
  * @typedef {object} TurnGuardConfig
@@ -65,7 +83,6 @@ function positiveInteger(value, fallback) {
 
 /**
  * Read a boolean from configuration, falling back to a default.
- * Only an explicit `false` turns a default-on switch off.
  *
  * @param {unknown} value
  * @param {boolean} fallback
@@ -93,6 +110,16 @@ function resolveConfig(config) {
 }
 
 /**
+ * The per-attempt recovery event this host may dispatch.
+ *
+ * `agent/request-finish` is DSH 0.4+; `agent/request-error` is 0.3 and earlier.
+ * A listener registered for an event the host never dispatches is inert, so
+ * registering both keeps one build working across the rename.
+ * @type {readonly string[]}
+ */
+const RECOVERY_EVENTS = Object.freeze(['agent/request-error', 'agent/request-finish']);
+
+/**
  * Install the plugin.
  *
  * @param {any} ctx - The Cordis plugin context supplied by DSH.
@@ -115,30 +142,22 @@ export function apply(ctx, config) {
     }
   };
 
-  /**
-   * Compact one session on behalf of the guard.
-   *
-   * @param {string} sessionId
-   * @param {AbortSignal} [signal]
-   * @returns {Promise<boolean>}
-   */
-  const compact = async (sessionId, signal) => compactSession(ctx, sessionId, signal);
-
   const recovery = new Recovery({
     ctx,
     forceCompaction: settings.forceCompaction,
     rotateIdentity: settings.rotateIdentity,
     maxAttempts: settings.maxAttempts,
-    compact,
+    compact: (sessionId, signal) => compactSession(ctx, sessionId, signal),
     resetCount: (sessionId) => counter.reset(sessionId),
   });
 
   // ─────────────────────────  Prevention  ─────────────────────────
 
+  // Decide only. Nothing is compacted here: see the module comment.
   ctx.on('llm/stream', (options, next) => {
     try {
-      const sessionId = options?.sessionId;
-      if (typeof sessionId === 'string' && sessionId.length > 0) {
+      if (countsTowardTurnCap(options)) {
+        const sessionId = options.sessionId;
         const turns = counter.bump(sessionId);
         const now = Date.now();
 
@@ -152,13 +171,8 @@ export function apply(ctx, config) {
 
         if (settings.autoCompact && turns >= settings.hardLimit && counter.canCompact(sessionId, now)) {
           counter.markCompacted(sessionId, now);
-          warn(`turn-guard: session ${sessionId} hit ${turns} model calls (hard=${settings.hardLimit}) — pre-emptive compaction`);
-          // Fire and forget: the current model call must not wait on compaction.
-          void compact(sessionId)
-            .then((compacted) => {
-              if (compacted) counter.reset(sessionId);
-            })
-            .catch(() => {});
+          counter.pendingCompaction.add(sessionId);
+          warn(`turn-guard: session ${sessionId} hit ${turns} model calls (hard=${settings.hardLimit}) — compaction scheduled for the next step boundary`);
         }
       }
     } catch (error) {
@@ -167,9 +181,36 @@ export function apply(ctx, config) {
     return next();
   });
 
+  // Run the scheduled compaction between steps and await it before the step
+  // admits its messages, so the compaction bracket is never left open.
+  ctx.on('agent/pre-step', async (payload, next) => {
+    try {
+      const sessionId = payload?.agent?.session?.id ?? payload?.agent?.id;
+      if (typeof sessionId === 'string' && counter.pendingCompaction.has(sessionId)) {
+        counter.pendingCompaction.delete(sessionId);
+        if (!payload?.signal?.aborted) {
+          const compacted = await compactSession(ctx, sessionId, payload.signal);
+          if (compacted) {
+            counter.reset(sessionId);
+            warn(`turn-guard: compacted session ${sessionId} pre-emptively at the step boundary`);
+          }
+        }
+      }
+    } catch (error) {
+      warn(`turn-guard: pre-step compaction failed (fail-open): ${describe(error)}`);
+    }
+    return next();
+  });
+
   // ─────────────────────────  Recovery  ─────────────────────────
 
-  ctx.on('agent/request-error', (payload, next) => recovery.handle(payload, next));
+  for (const event of RECOVERY_EVENTS) {
+    ctx.on(event, (payload, next) => (
+      event === 'agent/request-finish'
+        ? recovery.handleFinish(payload, next)
+        : recovery.handleError(payload, next)
+    ));
+  }
 
   ctx.on('llm-pi-ai/request-headers', (request, headers, next) => {
     const result = next();
@@ -182,7 +223,11 @@ export function apply(ctx, config) {
     if (status === 'idle') recovery.resetBudget(agent);
   });
 
-  ctx.on('session/disposed', ({ id }) => counter.forget(id));
+  // DSH 0.4 passes the Session to `session/disposed`; older hosts passed `{ id }`.
+  ctx.on('session/disposed', (session) => {
+    const id = session?.id ?? session?.session?.id;
+    if (typeof id === 'string' && id.length > 0) counter.forget(id);
+  });
 
   ctx.on('dispose', () => {
     counter.clear();

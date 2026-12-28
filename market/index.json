@@ -43,9 +43,19 @@
         ]
       },
       "dist-tags": {
-        "latest": "1.2.0"
+        "latest": "1.3.0"
       },
       "versions": [
+        {
+          "version": "1.3.0",
+          "publishTimestamp": 1798531200,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.2.2-rc.5 || ^0.3.0-rc.1 || ^0.4.0-rc.1"
+          }
+        },
         {
           "version": "1.2.0",
           "publishTimestamp": 1798189760,

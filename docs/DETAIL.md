@@ -6,10 +6,11 @@ Providers cap how many times one conversation may call the model — 100 turns i
 
 ### Stage 1 · Prevention, before the cap
 
-- Every real model call increments a per-session counter via `llm/stream` (including tool loops and retries) — the most accurate local proxy for "turns"
+- Every real model call increments a per-session counter via `llm/stream` (including tool loops and retries) — the most accurate local proxy for "turns". A request that declares a `purpose` (the compaction summarizer, a session title, a timeline report) is not part of the conversation's turn sequence and is not counted
 - **Soft limit** (default 60): a log warning to wrap up or `/compact`
 - **Hard limit** (default 80): pre-emptive `compaction.compactIfNeeded`
-  - Fire-and-forget: the model call in flight never waits on it
+  - The model call in flight never waits on it: the decision is taken at the `llm/stream` waterfall
+  - The compaction itself runs at the next `agent/pre-step` boundary, where the agent loop awaits it — a compaction is a session-log transaction (`compaction/start` … `compaction/end`), and the log only stays readable while that bracket closes inside the turn
   - The counter resets only when `replaceGeneration` actually advanced, i.e. the compaction landed
 
 ### Stage 2 · Recovery, after the cap
